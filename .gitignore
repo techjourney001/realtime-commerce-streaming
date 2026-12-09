@@ -1,0 +1,20 @@
+# Local data (Delta tables live in a Docker volume; this is for runs outside Docker)
+lakehouse/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# Producer manifests are large; summaries and metrics are kept
+output/manifest/*.jsonl
+output/metrics/progress.jsonl
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

@@ -1,0 +1,22 @@
+{
+  "name": "commerce_event",
+  "version": 2,
+  "description": "Proposed v2: adds optional device and currency fields. Backward compatible with v1.",
+  "fields": {
+    "event_id":     {"type": "string",    "required": true,  "description": "Unique ID; used for deduplication"},
+    "event_type":   {"type": "string",    "required": true,  "allowed": ["page_view", "search", "click", "add_to_cart", "order"]},
+    "user_id":      {"type": "string",    "required": true},
+    "session_id":   {"type": "string",    "required": true},
+    "event_time":   {"type": "timestamp", "required": true,  "description": "When the event happened (ISO 8601, UTC)"},
+    "product_id":   {"type": "string",    "required": false},
+    "search_query": {"type": "string",    "required": false},
+    "price":        {"type": "double",    "required": false},
+    "quantity":     {"type": "int",       "required": false},
+    "device":       {"type": "string",    "required": false},
+    "currency":     {"type": "string",    "required": false}
+  },
+  "rules": [
+    {"name": "valid_price_and_quantity", "applies_to": ["add_to_cart", "order"],
+     "price_min": 0, "quantity_min": 1}
+  ]
+}
