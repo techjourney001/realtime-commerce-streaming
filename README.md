@@ -120,7 +120,8 @@ Requires Docker Desktop (4 GB+ memory for Docker).
 
 ```bash
 docker compose build                                     # first time: 5-10 minutes
-docker compose up -d kafka streaming                     # start Kafka and the streaming pipelines
+docker compose up -d kafka streaming                     # start Kafka and the Bronze + Silver streams
+docker compose run --rm app python -m src.run_streaming --pipelines gold_minute   # Gold per-minute stream (separately, to save memory)
 docker compose run --rm app python -m src.producer --events 200000 --rate 2000
 docker compose run --rm app python -m src.measure        # latency, throughput, volumes
 docker compose run --rm app python -m src.verify         # correctness checks
