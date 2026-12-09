@@ -48,22 +48,43 @@ All tables are Delta Lake. Streaming pipelines run continuously in one Spark app
 
 ## Results
 
-<!-- TODO: fill in from output/metrics/summary.json, verify.json and optimize.json, then delete this comment -->
+Measured on a Windows laptop: Docker Desktop with 8 CPUs and 5 GB memory, Spark in local mode, single Kafka broker. Each run sends 200,000 events at 2,000 events per second.
 
-| Metric | Result |
+### Correctness (`src.verify`, 5/5 checks passed on both runs)
+
+| Check | Result |
 |---|---|
-| Events processed | TBD |
-| P50 / P95 / P99 latency (Kafka → Silver) | TBD |
-| Silver throughput (median / peak rows per second) | TBD |
-| Duplicates removed | TBD |
-| Malformed records quarantined | TBD |
-| Recovery scenarios passed | TBD / 5 |
-| Silver files before → after compaction | TBD |
-| User lookup query time before → after | TBD |
+| Messages sent → Bronze | 200,000 → 200,000 (exactly once) |
+| Duplicates injected → removed | 3,837 → all removed (0 duplicate rows in Silver) |
+| Valid events lost | 0 |
+| Malformed sent → quarantined | 972 → 972 (4 reasons: invalid JSON, missing user, unknown type, invalid price) |
+| Events older than the 10-minute watermark | 849 dropped by the stream, by design (recoverable with the backfill job) |
 
-**Test environment:** <!-- TODO: e.g. Windows laptop, Docker Desktop with N CPUs and N GB memory, Spark local mode -->
+### Latency and Throughput
 
-Recovery scenarios and how they're verified: [docs/recovery_scenarios.md](docs/recovery_scenarios.md).
+| Metric | Baseline | Tuned |
+|---|---|---|
+| P50 latency (Kafka → Silver) | 29.7 s | **20.5 s** |
+| P95 latency | 54.5 s | **31.5 s** (−42%) |
+| P99 latency | 58.5 s | **33.5 s** |
+| Silver throughput, median / peak | 1,733 / 2,715 rows/s | **2,269 / 3,242 rows/s** |
+| Median Silver batch duration | 14.5 s | **9.2 s** |
+
+**What the tuning changed:** the baseline ran with Docker's default 3.9 GB of memory, which Kafka (about 1 GB by default) and Spark were competing for, so every micro-batch took 12+ seconds even when nearly empty. The tuned run raised Docker's memory to 5 GB, capped Kafka's heap at 512 MB, and ran only the Bronze and Silver streams during the latency test.
+
+**Why latency is still high:** every event passes through two micro-batches (Kafka → Bronze → Silver), and each batch still carries about 8–9 seconds of fixed overhead on a laptop (parsing, deduplication state, Delta commits). Lower latency would need more cores and memory, or merging the Bronze and Silver stages.
+
+### Recovery Scenarios
+
+| Scenario | Status |
+|---|---|
+| Duplicate events | ✅ Verified: 0 duplicates in Silver |
+| Malformed events | ✅ Verified: all quarantined, stream kept running |
+| Late and very late events | ✅ Verified: late kept, very late dropped by watermark as designed |
+| Streaming app crash and restart | In progress: Bronze resumed with no loss or duplicates; Silver catch-up still being verified |
+| Kafka broker restart | Not yet run |
+
+How each scenario is verified: [docs/recovery_scenarios.md](docs/recovery_scenarios.md).
 
 ## Project Structure
 
@@ -119,4 +140,7 @@ Spark UI: http://localhost:4040 while the streaming pipelines run.
 
 ## What I Learned
 
-<!-- TODO: 2–4 honest points in your own words -->
+- **Memory, not code, was the first bottleneck.** With Docker's default memory, Kafka and two Spark applications competed for 3.9 GB, and every batch took 12+ seconds even when empty. Giving Docker more memory and capping Kafka's heap cut P95 latency by 42% without changing any pipeline code.
+- **Verification has to wait for the stream to drain.** My first check after a crash test showed "missing" events. Bronze had every message; Silver simply hadn't finished catching up when I stopped it. Checkpoints only guarantee correctness once the backlog is processed.
+- **End-to-end checks beat row counts.** Recording every message the producer sends made it possible to prove exactly-once delivery, zero duplicates and complete quarantine, instead of just reporting totals.
+- **Streaming creates small files.** Reading the Silver table was slow because every 2-second batch writes new files, which is why Delta compaction is part of the design.

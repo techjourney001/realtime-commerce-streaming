@@ -1,0 +1,52 @@
+{
+  "measured_at": "2026-12-09T04:52:52+00:00",
+  "latency_kafka_to_silver_ms": {
+    "events": 194342,
+    "p50": 29654,
+    "p95": 54539,
+    "p99": 58545,
+    "max": 59537
+  },
+  "throughput": {
+    "bronze": {
+      "batches_with_data": 10,
+      "rows_processed": 200000,
+      "median_rows_per_sec": 2001.4,
+      "p90_rows_per_sec": 2816.0,
+      "max_rows_per_sec": 3362.8,
+      "median_batch_ms": 12178.5
+    },
+    "silver": {
+      "batches_with_data": 8,
+      "rows_processed": 200000,
+      "median_rows_per_sec": 1733.3,
+      "p90_rows_per_sec": 2498.2,
+      "max_rows_per_sec": 2715.0,
+      "median_batch_ms": 14522.0
+    }
+  },
+  "volumes": {
+    "bronze_messages": 200000,
+    "silver_events": 194342,
+    "silver_unique_event_ids": 194342,
+    "quarantined": 972,
+    "quarantine_reasons": {
+      "invalid_price_or_quantity": 263,
+      "unknown_event_type": 220,
+      "missing_user_id": 243,
+      "invalid_json": 246
+    },
+    "silver_by_type": {
+      "page_view": 93574,
+      "add_to_cart": 9439,
+      "search": 25216,
+      "order": 3755,
+      "click": 62358
+    }
+  },
+  "tables": {
+    "bronze": 30,
+    "silver": 32,
+    "quarantine": 30
+  }
+}

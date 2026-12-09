@@ -1,0 +1,43 @@
+{
+  "verified_at": "2026-12-09T05:22:40+00:00",
+  "messages_sent": 200000,
+  "sent_by_kind": {
+    "normal": 188266,
+    "duplicate": 3928,
+    "late": 5866,
+    "malformed": 987,
+    "too_late": 953
+  },
+  "duplicates_removed": 3928,
+  "too_late_sent": 953,
+  "too_late_in_silver": 275,
+  "too_late_dropped": 678,
+  "checks": [
+    {
+      "check": "bronze_exactly_once",
+      "passed": true,
+      "detail": "sent 200,000, bronze 200,000"
+    },
+    {
+      "check": "silver_no_duplicates",
+      "passed": true,
+      "detail": "0 duplicate rows"
+    },
+    {
+      "check": "silver_no_data_loss",
+      "passed": true,
+      "detail": "0 valid events missing"
+    },
+    {
+      "check": "silver_only_valid_events",
+      "passed": true,
+      "detail": "0 unexpected events"
+    },
+    {
+      "check": "malformed_quarantined",
+      "passed": true,
+      "detail": "sent 987 malformed, quarantined 987"
+    }
+  ],
+  "all_passed": true
+}
