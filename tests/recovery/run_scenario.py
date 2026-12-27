@@ -8,8 +8,8 @@ are shared: run "docker compose stop" first. SIGKILL gives the process no chance
 
   1. start Kafka and the bronze, silver and gold_minute streams, and send events
   2. a third of the way through, kill and remove the container, record the backlog, and create a new one
-  3. wait until the streams have caught up, then run src.verify
-  4. run the backfill, then src.verify again: the very late events must be back too
+  3. wait until the streams have caught up, then run verify
+  4. run the backfill, then verify again: the very late events must be back too
 """
 from __future__ import annotations
 
@@ -36,13 +36,13 @@ def app(*args: str, **options) -> subprocess.CompletedProcess:
 
 
 def backlog() -> dict:
-    return json.loads(app("src.drain", "--status", capture=True).stdout.strip().splitlines()[-1])
+    return json.loads(app("commerce_streaming.drain", "--status", capture=True).stdout.strip().splitlines()[-1])
 
 
 def run(scenario: str, events: int, rate: int, output: Path) -> dict:
     compose("up", "-d", "kafka", "streaming")
     producer = subprocess.Popen(["docker", "compose", "-p", "recovery-test", "run", "--rm", "-T", "app", "python", "-m",
-                                 "src.producer", "--events", str(events), "--rate", str(rate)], cwd=ROOT)
+                                 "commerce_streaming.producer", "--events", str(events), "--rate", str(rate)], cwd=ROOT)
     while True:                                          # until a third is sent and Silver has started writing
         before = backlog()
         if before["messages_in_kafka"] >= events / 3 and before["silver_batches_finished"] >= 1:
@@ -61,13 +61,13 @@ def run(scenario: str, events: int, rate: int, output: Path) -> dict:
 
     if producer.wait() != 0:
         sys.exit("The producer failed")
-    app("src.drain")
+    app("commerce_streaming.drain")
     compose("stop", "streaming")
     results = {}
     for step in ("after_recovery", "after_backfill"):
         if step == "after_backfill":
-            app("src.batch", "backfill")
-        app("src.verify", check=False)
+            app("commerce_streaming.batch", "backfill")
+        app("commerce_streaming.verify", check=False)
         results[step] = json.loads((output / "metrics" / "verify.json").read_text(encoding="utf-8"))
     sent = json.loads(next((output / "manifest").glob("*_summary.json")).read_text(encoding="utf-8"))
     return {
@@ -94,7 +94,7 @@ def main() -> None:
     compose("down", "-v", "--remove-orphans")            # only this test's own project
     try:
         compose("build", "streaming")
-        app("src.reset")                                 # also clears this scenario's previous output
+        app("commerce_streaming.reset")                                 # also clears this scenario's previous output
         result = run(args.scenario, args.events, args.rate, output)
     except BaseException:
         compose("logs", "--tail", "80", check=False)

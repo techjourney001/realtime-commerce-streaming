@@ -1,6 +1,6 @@
 # Recovery Scenarios
 
-Scenarios 1 and 2 kill a real container while events are flowing: `python tests/recovery/run_scenario.py streaming` (or `kafka`). They run in [GitHub Actions](../.github/workflows/recovery.yml) on every pull request. The script waits until the streams have caught up (`src.drain`), then `src.verify` compares what reached the lakehouse with the producer's manifest of every message sent. The same runs also contain duplicate, malformed, late and very late events, and end with a backfill.
+Scenarios 1 and 2 kill a real container while events are flowing: `python tests/recovery/run_scenario.py streaming` (or `kafka`). They run in [GitHub Actions](../.github/workflows/recovery.yml) on every pull request. The script waits until the streams have caught up (`drain`), then `verify` compares what reached the lakehouse with the producer's manifest of every message sent. The same runs also contain duplicate, malformed, late and very late events, and end with a backfill.
 
 | # | Scenario | How it's triggered | What should happen | Verified by |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ Scenarios 1 and 2 kill a real container while events are flowing: `python tests/
 
 ## Results
 
-From one GitHub Actions run of each crash scenario on 27 December 2026, 100,000 events each at 1,000 per second. Full reports: [streaming_crash.json](../output/recovery/streaming_crash.json) and [kafka_crash.json](../output/recovery/kafka_crash.json).
+From one GitHub Actions run of each crash scenario on 27 December 2026, 100,000 events each at 1,000 per second. Full reports: [streaming_crash.json](../results/recovery/streaming_crash.json) and [kafka_crash.json](../results/recovery/kafka_crash.json).
 
 | | Streaming app crash | Kafka broker crash |
 |---|---|---|

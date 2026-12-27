@@ -1,14 +1,46 @@
 # Real-Time Commerce Data Platform
 
-> **Personal project.** An event-driven streaming platform that ingests synthetic e-commerce activity through Kafka and processes it with Spark Structured Streaming into a Bronze/Silver/Gold Delta Lake, with data contracts, deduplication, late-data handling, exactly-once recovery and measured latency. Runs entirely in Docker.
+**A streaming platform that survives crashes without losing or repeating an event, and proves it on every pull request.**
+Kafka and Spark Structured Streaming turn shop activity into Bronze, Silver and Gold Delta tables. All data is simulated.
 
-![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
-![Apache Spark](https://img.shields.io/badge/PySpark-E25A1C?logo=apachespark&logoColor=white)
-![Delta Lake](https://img.shields.io/badge/Delta%20Lake-00ADD4?logo=delta&logoColor=white)
-![Apache Kafka](https://img.shields.io/badge/Kafka-231F20?logo=apachekafka&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
-![CI](../../actions/workflows/ci.yml/badge.svg)
-![Recovery tests](../../actions/workflows/recovery.yml/badge.svg)
+[![CI](https://github.com/techjourney001/realtime-commerce-streaming/actions/workflows/ci.yml/badge.svg)](https://github.com/techjourney001/realtime-commerce-streaming/actions/workflows/ci.yml) [![Recovery tests](https://github.com/techjourney001/realtime-commerce-streaming/actions/workflows/recovery.yml/badge.svg)](https://github.com/techjourney001/realtime-commerce-streaming/actions/workflows/recovery.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+![Apache Kafka](https://img.shields.io/badge/Apache_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white)
+![PySpark](https://img.shields.io/badge/PySpark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white)
+![Delta Lake](https://img.shields.io/badge/Delta_Lake-00ADD4?style=for-the-badge)
+![Python](https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=for-the-badge&logo=pytest&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+
+> Inspired by my professional experience building batch and real-time data pipelines at a large e-commerce company.
+> This is an independent project: it contains no company code, data or internal designs, and **all events are generated** by `generator.py`.
+
+## Highlights
+
+| | |
+|---|---|
+| **Exactly once, proven** | CI kills the Spark or the Kafka container while events are flowing. All 100,000 events arrive once: none lost, none repeated. |
+| **Data contract** | One JSON contract drives the Spark validation and a Python validator. CI rejects a new version that would break consumers. |
+| **Bad data does not stop the stream** | Invalid events go to a quarantine table with the reason. |
+| **Late data handled** | Up to 10 minutes late is merged into the right minute. Anything later is recovered by a backfill. |
+| **Measured, then tuned** | P95 latency reduced by 42% (54.5 s to 31.5 s) at 2,000 events per second on one laptop. |
+| **Ready to operate** | A [runbook](docs/runbook.md) for crashes, backfills, lost data and contract changes. |
+
+---
+
+## The business problem
+
+A shop wants to see orders, revenue and conversion within a minute, and trust the numbers. Real event streams make that hard:
+
+1. **Events arrive twice**, because producers retry.
+2. **Events arrive late**, for example from phones that were offline.
+3. **Events are broken**, when an app release changes a field.
+4. **Machines crash**, in the middle of a batch.
+
+Each of these can silently change a revenue figure. This platform handles all four, and checks the result against a record of every message sent.
+
+---
 
 ## Architecture
 
@@ -24,9 +56,7 @@ flowchart LR
     S -.batch.-> G2[Gold<br/>daily metrics]
 ```
 
-All tables are Delta Lake. Streaming pipelines run continuously in one Spark application; batch pipelines run on demand.
-
-## Pipelines
+All tables are Delta Lake. The streaming pipelines run continuously, and the batch pipelines run on demand.
 
 | # | Pipeline | Type | What it does |
 |---|---|---|---|
@@ -37,21 +67,25 @@ All tables are Delta Lake. Streaming pipelines run continuously in one Spark app
 | 5 | `backfill` | Batch | Rebuilds Silver from Bronze for one day or all days, recovering events the stream dropped as too late, then rebuilds per-minute Gold |
 | 6 | `gold_daily` | Batch | Daily business metrics: active users, sessions, conversion rate, orders, revenue, average order value |
 
-## Reliability and Data Quality
+---
+
+## Reliability and data quality
 
 - **Exactly-once processing.** Kafka offsets and Delta versions are tracked in checkpoints. The Silver writer uses Delta idempotent writes (`txnAppId` + `txnVersion`), so a batch replayed after a crash is skipped. If Kafka no longer has a message the stream still needs, the stream stops instead of skipping it.
 - **Data contract.** One JSON file ([contracts/events_v1.json](contracts/events_v1.json)) defines required fields, allowed values and business rules. The same contract drives the Spark validation and a pure-Python validator, and a test checks they always agree.
 - **Schema evolution checks.** CI blocks contract changes that would break consumers (removed fields, changed types, new required fields).
 - **Quarantine instead of failure.** Bad records are stored with a reason (`invalid_json`, `missing_user_id`, `unknown_event_type`, `invalid_price_or_quantity`…) and never stop the stream.
 - **Late data.** Events up to 10 minutes late are kept; later ones are dropped by the stream and recovered by the backfill job.
-- **End-to-end verification.** The producer records every message it sends; `src.verify` checks that Bronze received each one exactly once, Silver lost nothing and has no duplicates, every malformed message was quarantined, and Gold counts every Silver event. `src.drain` first waits until the streams have caught up.
+- **End-to-end verification.** The producer records every message it sends; `verify` checks that Bronze received each one exactly once, Silver lost nothing and has no duplicates, every malformed message was quarantined, and Gold counts every Silver event. `drain` first waits until the streams have caught up.
 - **Monitoring.** Streaming progress (rows, rows/sec, batch duration) is logged every 5 seconds; the Spark UI is on port 4040.
+
+---
 
 ## Results
 
 Measured on a Windows laptop: Docker Desktop with 8 CPUs and 5 GB memory, Spark in local mode, single Kafka broker. Each run sends 200,000 events at 2,000 events per second.
 
-### Correctness (`src.verify`, all checks passed on both runs)
+### Correctness (`verify`, all checks passed on both runs)
 
 | Check | Result |
 |---|---|
@@ -61,7 +95,7 @@ Measured on a Windows laptop: Docker Desktop with 8 CPUs and 5 GB memory, Spark 
 | Malformed sent → quarantined | 972 → 972 (4 reasons: invalid JSON, missing user, unknown type, invalid price) |
 | Events older than the 10-minute watermark | 849 dropped by the stream, by design (recovered by the backfill job) |
 
-### Latency and Throughput
+### Latency and throughput
 
 | Metric | Baseline | Tuned |
 |---|---|---|
@@ -75,7 +109,7 @@ Measured on a Windows laptop: Docker Desktop with 8 CPUs and 5 GB memory, Spark 
 
 **Why latency is still high:** every event passes through two micro-batches (Kafka → Bronze → Silver), and each batch still carries about 8–9 seconds of fixed overhead on a laptop (parsing, deduplication state, Delta commits). Lower latency would need more cores and memory, or merging the Bronze and Silver stages.
 
-### Recovery Scenarios
+### Recovery
 
 | Scenario | Status |
 |---|---|
@@ -90,73 +124,121 @@ The crash tests kill a real container with `SIGKILL` while events are being sent
 
 How each scenario is triggered and verified: [docs/recovery_scenarios.md](docs/recovery_scenarios.md).
 
-## Project Structure
+---
 
-```
-.
-├── docker-compose.yml      # Kafka + streaming app + one-off tools
-├── Dockerfile              # Python 3.11, Java 17, PySpark 3.5, Delta 3.2
-├── contracts/              # Data contracts (v1, and a compatible v2)
-├── src/
-│   ├── producer.py         # Pipeline 1: synthetic events to Kafka
-│   ├── generator.py        # Session simulation and anomaly injection
-│   ├── pipelines/
-│   │   ├── streaming.py    # Pipelines 2-4: bronze, silver, gold_minute
-│   │   ├── transforms.py   # Shared transformations (stream and batch)
-│   │   └── tables.py       # Delta table schemas
-│   ├── batch.py            # Pipelines 5-6: backfill, gold_daily
-│   ├── run_streaming.py    # Starts streaming pipelines and monitoring
-│   ├── contracts.py        # Contract validation and compatibility rules
-│   ├── measure.py          # Latency, throughput and volumes
-│   ├── drain.py            # Waits until the streams have caught up
-│   ├── verify.py           # End-to-end correctness checks
-│   ├── optimize.py         # Delta compaction and benchmark
-│   └── reset.py            # Clean slate
-├── tests/
-│   ├── unit/               # 21 fast tests (no Spark needed)
-│   ├── spark/              # 9 Spark tests: transformations, crash replay, late data, backfill
-│   └── recovery/           # Kills the Spark or Kafka container mid-run and verifies every event
-├── docs/recovery_scenarios.md
-└── .github/workflows/       # ci.yml (lint, contracts, tests) and recovery.yml (container crashes)
-```
+## Testing and CI
 
-## How to Run
+| Workflow | Checks |
+|---|---|
+| **CI** ([`ci.yml`](.github/workflows/ci.yml)) | `ruff check` · contract compatibility · 30 tests: 21 unit tests and 9 on Spark, covering crash replay, late data and streams after a backfill |
+| **Recovery tests** ([`recovery.yml`](.github/workflows/recovery.yml)) | Starts the whole platform in Docker, sends 100,000 events, kills Spark or Kafka, waits for the streams to catch up, verifies every event, then runs the backfill and verifies again |
 
-Requires Docker Desktop (4 GB+ memory for Docker).
+---
+
+## Run it
+
+Needs Docker Desktop with at least 4 GB of memory. The first build takes 5 to 10 minutes.
 
 ```bash
-docker compose build                                     # first time: 5-10 minutes
-docker compose up -d kafka streaming                     # start Kafka and the Bronze + Silver streams
-docker compose run --rm app python -m src.run_streaming --pipelines gold_minute   # Gold per-minute stream (separately, to save memory)
-docker compose run --rm app python -m src.producer --events 200000 --rate 2000
-docker compose run --rm app python -m src.drain          # wait until the streams have caught up
-docker compose run --rm app python -m src.measure        # latency, throughput, volumes
-docker compose run --rm app python -m src.verify         # correctness checks
+docker compose build
+docker compose up -d kafka streaming                                # Kafka, Bronze and Silver
+docker compose run --rm app python -m commerce_streaming.producer --events 200000 --rate 2000
+docker compose run --rm app python -m commerce_streaming.drain      # wait until the streams have caught up
+docker compose run --rm app python -m commerce_streaming.verify     # check every event
+docker compose run --rm app python -m commerce_streaming.measure    # latency, throughput and volumes
+```
+
+The Spark UI is at http://localhost:4040. To add the per-minute Gold stream, set `PIPELINES=bronze,silver,gold_minute` before `docker compose up` (it needs more memory).
+
+<details>
+<summary>Batch jobs, tests and crash scenarios</summary>
+
+```bash
 docker compose stop streaming
-docker compose run --rm app python -m src.batch gold_daily
-docker compose run --rm app python -m src.optimize
-docker compose run --rm app python -m pytest             # unit and Spark tests
+docker compose run --rm app python -m commerce_streaming.batch backfill      # recover very late events
+docker compose run --rm app python -m commerce_streaming.batch gold_daily    # daily metrics
+docker compose run --rm app python -m commerce_streaming.optimize            # compact small files
+docker compose run --rm app python -m pytest                                 # unit and Spark tests
+
+# Crash tests use their own volumes, so your tables are not touched. Stop the services above first.
+python tests/recovery/run_scenario.py streaming                              # or: kafka
 ```
 
-To repeat a crash test (own volumes, so your tables are not touched; stop the services above first):
+</details>
 
-```bash
-python tests/recovery/run_scenario.py streaming          # or: kafka
+---
+
+## Engineering standards
+
+An independent project, built to the standards of a production system. Each one can be checked in this repository.
+
+| Standard | How it is applied | Evidence |
+|---|---|---|
+| **Code quality** | Linting on every pull request, a standard Python package, unit and Spark tests | [`ci.yml`](.github/workflows/ci.yml), [`pyproject.toml`](pyproject.toml) |
+| **Change control** | `main` is protected: a change needs a pull request and green checks, including both crash tests | [`CONTRIBUTING.md`](CONTRIBUTING.md) |
+| **Security** | No credentials in the code, secret scanning, read-only CI permissions | [`SECURITY.md`](SECURITY.md) |
+| **Data contracts** | Versioned event contracts, with an automatic compatibility check | [`contracts/`](contracts), [`check_schema.py`](src/commerce_streaming/check_schema.py) |
+| **Reliability** | Recovery is tested by killing real containers, not assumed | [`recovery.yml`](.github/workflows/recovery.yml), [reports](results/recovery) |
+| **Configuration** | Settings come from environment variables | [`config.py`](src/commerce_streaming/config.py) |
+| **Operations** | Health signals, backfill and crash procedures | [`runbook.md`](docs/runbook.md) |
+
+<details>
+<summary>References</summary>
+
+- Spark: [Structured Streaming guide](https://archive.apache.org/dist/spark/docs/3.5.3/structured-streaming-programming-guide.html) (watermarks, checkpoints, `foreachBatch`)
+- Delta Lake: [streaming reads and writes](https://docs.delta.io/delta-streaming/) (idempotent writes, `skipChangeCommits`)
+- Databricks: [medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion)
+- [Open Data Contract Standard](https://bitol-io.github.io/open-data-contract-standard/latest/), as background: the contracts here use a smaller format of their own
+- [Google SRE Book](https://sre.google/sre-book/table-of-contents/) and [The Twelve-Factor App: config](https://12factor.net/config)
+- GitHub: [secure use of Actions](https://docs.github.com/en/actions/reference/security/secure-use)
+
+</details>
+
+---
+
+## Swap a platform
+
+Kafka and Spark are open source, so the platform is not tied to one cloud. Only the local Docker setup has been run; the alternatives below are by design.
+
+| Component | Can be replaced by | What changes |
+|---|---|---|
+| Kafka | [Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview), Amazon MSK, Confluent Cloud, [Redpanda](https://docs.redpanda.com/streaming/current/develop/kafka-clients/): all of them accept Kafka clients | `KAFKA_BOOTSTRAP`, plus sign-in options for the producer and the Bronze stream |
+| Local Spark | Databricks, Amazon EMR, Google Dataproc | `spark_session.py`. The pipelines and transformations stay the same |
+| Docker volume | Amazon S3, Azure Data Lake Storage, Google Cloud Storage | The paths in `config.py`, and `drain.py`, which reads the checkpoints as local files |
+| Delta Lake | Apache Iceberg | More work: the idempotent write and the backlog check use Delta features |
+
+---
+
+## Design choices and limits
+
+| Choice | Why |
+|---|---|
+| Bronze keeps every message unchanged | Silver and Gold can always be rebuilt, also after a mistake in the code |
+| Bronze and Silver are separate streams | A problem in the parsing never blocks the ingestion. The price is one more micro-batch of latency |
+| Same 10-minute watermark in Silver and Gold | With a shorter one, Gold would miss late events that Silver has kept |
+| Gold is merged, not appended | A minute is visible at once and corrected when late events arrive |
+| The stream stops if Kafka has lost messages | A visible failure is better than a silent gap in revenue |
+| One laptop, one broker, Spark in local mode | It shows correctness and recovery, not throughput at scale. Production would need at least three brokers and a Spark cluster |
+| No catalog, access control or scheduler | Out of scope here. The [CDD project](https://github.com/techjourney001/cdd-remediation-lakehouse) shows these on Databricks |
+
+---
+
+## Project structure
+
 ```
-
-Spark UI: http://localhost:4040 while the streaming pipelines run.
-
-## Limitations
-
-- **Single machine.** Spark runs in local mode and Kafka has one broker, so absolute throughput reflects a laptop, not a cluster.
-- **Synthetic data.** Traffic patterns and anomalies are simulated.
-- **Local lakehouse.** Delta tables are stored in a Docker volume; there is no catalog, access control or orchestration service. On Databricks, Unity Catalog and Workflows would provide these, and the pipeline code would run largely unchanged.
-
-## What I Learned
-
-- **Memory, not code, was the first bottleneck.** With Docker's default memory, Kafka and two Spark applications competed for 3.9 GB, and every batch took 12+ seconds even when empty. Giving Docker more memory and capping Kafka's heap cut P95 latency by 42% without changing any pipeline code.
-- **Verification has to wait for the stream to drain.** My first check after a crash test showed "missing" events. Bronze had every message; Silver simply hadn't finished catching up when I stopped it. Checkpoints only guarantee correctness once the backlog is processed, so `src.drain` now reads the checkpoints and waits.
-- **A backfill can break the streams downstream.** Rewriting Silver stopped the Gold stream from restarting, because Delta streams expect a table that only grows. Gold now skips the rewrite and the backfill rebuilds Gold itself. A test that restarts the streams after a backfill found it.
-- **Watermarks have to match along the pipeline.** Silver waited 10 minutes for late events but Gold only 2, so Gold missed events that Silver had kept. Both now use the same watermark, and verification compares the two tables.
-- **End-to-end checks beat row counts.** Recording every message the producer sends made it possible to prove exactly-once delivery, zero duplicates and complete quarantine, instead of just reporting totals.
-- **Streaming creates small files.** Reading the Silver table was slow because every 2-second batch writes new files, which is why Delta compaction is part of the design.
+realtime-commerce-streaming/
+├── contracts/                  # Event contracts: v1 and a compatible v2
+├── src/commerce_streaming/
+│   ├── generator.py, producer.py    # simulated events → Kafka
+│   ├── pipelines/                   # bronze, silver, gold_minute; shared transformations; table schemas
+│   ├── run_streaming.py             # starts the streams and records their progress
+│   ├── batch.py                     # backfill, gold_daily
+│   ├── contracts.py, check_schema.py  # validation and compatibility rules
+│   ├── drain.py, verify.py          # wait for the streams, then check every event
+│   └── measure.py, optimize.py      # latency and throughput; file compaction
+├── tests/                      # unit, spark, and recovery (kills real containers)
+├── results/                    # Measured latency runs and crash reports
+├── docs/                       # Runbook and recovery scenarios
+├── .github/workflows/          # CI and recovery tests
+└── docker-compose.yml, Dockerfile
+```

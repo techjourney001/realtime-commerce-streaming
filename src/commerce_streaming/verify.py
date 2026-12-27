@@ -1,6 +1,6 @@
 """Verify data correctness against what the producer actually sent.  Run after each recovery test:
 
-    python -m src.verify
+    python -m commerce_streaming.verify
 
 Checks (using every manifest in output/manifest/):
   1. every message sent reached Bronze exactly once
@@ -11,7 +11,7 @@ Checks (using every manifest in output/manifest/):
   6. the per-minute Gold table counts every event in Silver (only if that stream has run)
 
 Events missing from Silver may only be "too late" events, dropped by the watermark by design.
-Wait for the streams to catch up first (python -m src.drain).
+Wait for the streams to catch up first (python -m commerce_streaming.drain).
 """
 from __future__ import annotations
 
@@ -22,9 +22,9 @@ from datetime import datetime, timezone
 
 from pyspark.sql import functions as F
 
-from src import config
-from src.metrics_utils import read_jsonl
-from src.spark_session import get_spark
+from commerce_streaming import config
+from commerce_streaming.metrics_utils import read_jsonl
+from commerce_streaming.spark_session import get_spark
 
 
 def main() -> None:

@@ -13,8 +13,8 @@ the same totals again.
 from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 
-from src import config
-from src.pipelines import transforms
+from commerce_streaming import config
+from commerce_streaming.pipelines import transforms
 
 
 def _checkpoint(name: str) -> str:
@@ -69,7 +69,7 @@ def start_silver(spark):
 
 
 def start_gold_minute(spark):
-    # skipChangeCommits: a backfill rewrites Silver and rebuilds this table itself (src/batch.py).
+    # skipChangeCommits: a backfill rewrites Silver and rebuilds this table itself (batch.py).
     # Same watermark as Silver, so Gold counts every event that Silver kept.
     silver = (spark.readStream.format("delta").option("skipChangeCommits", "true").load(config.SILVER)
               .withWatermark("event_ts", config.WATERMARK))

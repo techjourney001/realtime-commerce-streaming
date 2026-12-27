@@ -1,8 +1,8 @@
 """Batch pipelines.
 
-    python -m src.batch backfill                       # rebuild Silver and per-minute Gold from Bronze (all dates)
-    python -m src.batch backfill --date 2026-12-09     # rebuild one day
-    python -m src.batch gold_daily                     # daily business metrics from Silver
+    python -m commerce_streaming.batch backfill            # rebuild Silver and per-minute Gold, all dates
+    python -m commerce_streaming.batch backfill --date 2026-12-09     # rebuild one day
+    python -m commerce_streaming.batch gold_daily                     # daily business metrics from Silver
 
 The backfill re-reads the raw Bronze data with the same transformations as the stream, but
 without a watermark, so it also recovers events the stream dropped for arriving too late.
@@ -17,10 +17,10 @@ import json
 
 from pyspark.sql import functions as F
 
-from src import config
-from src.pipelines import transforms
-from src.pipelines.tables import create_tables
-from src.spark_session import get_spark
+from commerce_streaming import config
+from commerce_streaming.pipelines import transforms
+from commerce_streaming.pipelines.tables import create_tables
+from commerce_streaming.spark_session import get_spark
 
 
 def backfill(spark, date: str | None) -> dict:

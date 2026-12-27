@@ -1,6 +1,6 @@
 """Compact the Silver table and measure the effect.  Run with the streaming pipelines stopped:
 
-    python -m src.optimize
+    python -m commerce_streaming.optimize
 
 Streaming writes many small files (one set per micro-batch). OPTIMIZE ... ZORDER BY compacts
 them and co-locates rows by user_id, so lookups for one user read far fewer files.
@@ -13,8 +13,8 @@ import json
 import statistics
 import time
 
-from src import config
-from src.spark_session import get_spark
+from commerce_streaming import config
+from commerce_streaming.spark_session import get_spark
 
 QUERIES = {
     "user_lookup": "SELECT count(*), sum(price * quantity) FROM delta.`{p}` WHERE user_id = '{user}'",

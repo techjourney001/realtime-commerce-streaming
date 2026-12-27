@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from src import config, drain
+from commerce_streaming import config, drain
 
 
 @pytest.fixture

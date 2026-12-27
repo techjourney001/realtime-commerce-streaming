@@ -10,11 +10,11 @@ pytest.importorskip("pyspark")
 
 from pyspark.sql import functions as F  # noqa: E402
 
-from src.contracts import validate_event  # noqa: E402
-from src.generator import EventGenerator  # noqa: E402
-from src.pipelines import transforms  # noqa: E402
-from src.pipelines.tables import SILVER_COLUMNS  # noqa: E402
-from src.spark_session import get_spark  # noqa: E402
+from commerce_streaming.contracts import validate_event  # noqa: E402
+from commerce_streaming.generator import EventGenerator  # noqa: E402
+from commerce_streaming.pipelines import transforms  # noqa: E402
+from commerce_streaming.pipelines.tables import SILVER_COLUMNS  # noqa: E402
+from commerce_streaming.spark_session import get_spark  # noqa: E402
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
 

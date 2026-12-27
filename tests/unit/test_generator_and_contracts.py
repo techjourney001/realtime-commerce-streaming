@@ -5,10 +5,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from src.config import ROOT
-from src.contracts import is_backward_compatible, load_contract, validate_event
-from src.generator import EventGenerator
-from src.metrics_utils import percentile, throughput_summary
+from commerce_streaming.config import ROOT
+from commerce_streaming.contracts import is_backward_compatible, load_contract, validate_event
+from commerce_streaming.generator import EventGenerator
+from commerce_streaming.metrics_utils import percentile, throughput_summary
 
 NOW = datetime(2026, 12, 9, 12, 0, tzinfo=timezone.utc)
 V1 = load_contract(ROOT / "contracts" / "events_v1.json")

@@ -1,7 +1,7 @@
-"""Wait until the streaming pipelines have processed everything that was sent.  Run before src.verify:
+"""Wait until the streaming pipelines have processed everything that was sent.  Run before verify:
 
-    python -m src.drain                 # wait (exit code 1 if not finished after --timeout seconds)
-    python -m src.drain --status        # print the current backlog and exit
+    python -m commerce_streaming.drain                 # wait (exit code 1 if not finished after --timeout seconds)
+    python -m commerce_streaming.drain --status        # print the current backlog and exit
 
 A checkpoint only guarantees a correct result once the backlog is processed, so checking too early looks
 like data loss. The backlog is read from the streaming checkpoints, without starting Spark:
@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from src import config
+from commerce_streaming import config
 
 
 def committed_offset(name: str) -> dict | None:

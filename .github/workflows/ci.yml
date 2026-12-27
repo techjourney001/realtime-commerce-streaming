@@ -11,6 +11,8 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: src
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -26,6 +28,6 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Schema evolution check
-        run: python -m src.check_schema contracts/events_v1.json contracts/events_v2.json
+        run: python -m commerce_streaming.check_schema contracts/events_v1.json contracts/events_v2.json
       - name: Unit and Spark tests
         run: pytest -v

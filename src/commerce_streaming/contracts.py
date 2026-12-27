@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from src.config import CONTRACT_PATH
+from commerce_streaming.config import CONTRACT_PATH
 
 
 def load_contract(path: Path = CONTRACT_PATH) -> dict:
