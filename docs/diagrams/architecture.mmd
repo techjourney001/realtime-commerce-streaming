@@ -1,0 +1,29 @@
+---
+config:
+  look: classic
+  theme: base
+  themeVariables:
+    fontFamily: Arial
+    primaryColor: "#eaf2fb"
+    primaryBorderColor: "#1f4e79"
+    primaryTextColor: "#1f2937"
+    lineColor: "#475569"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#94a3b8"
+    fontSize: 16px
+    edgeLabelBackground: "#ffffff"
+  flowchart:
+    useMaxWidth: false
+    wrappingWidth: 400
+    nodeSpacing: 30
+    rankSpacing: 40
+---
+flowchart LR
+    P[Event producer<br/>5 event types<br/>+ injected anomalies] --> K[(Kafka<br/>commerce-events<br/>3 partitions)]
+    K --> B[Bronze<br/>raw messages<br/>+ Kafka metadata]
+    B --> V{Data contract}
+    V -->|invalid| Q[Quarantine<br/>with reason]
+    V -->|valid| S[Silver<br/>parsed, deduplicated<br/>watermark 10 min]
+    S --> G1[Gold<br/>per-minute metrics]
+    B -.batch backfill.-> S
+    S -.batch.-> G2[Gold<br/>daily metrics]
