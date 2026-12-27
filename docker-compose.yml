@@ -1,7 +1,6 @@
 services:
   kafka:
     image: apache/kafka:3.8.0
-    container_name: kafka
     ports:
       - "9092:9092"
     environment:
@@ -18,7 +17,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_RETENTION_HOURS: 168
-      KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"      
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms512m"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data      # the volume below; the image's default is a folder in /tmp
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -27,17 +27,18 @@ services:
       timeout: 10s
       retries: 12
 
-  # Long-running streaming pipelines (bronze, silver, gold_minute). Spark UI on http://localhost:4040
+  # Long-running streaming pipelines. Spark UI on http://localhost:4040
+  # PIPELINES=bronze,silver,gold_minute adds the per-minute Gold stream (needs more memory).
   streaming:
     build: .
     image: realtime-commerce-streaming:latest
-    container_name: streaming
-    command: python -m src.run_streaming --pipelines bronze,silver
+    command: python -m src.run_streaming --pipelines ${PIPELINES:-bronze,silver}
     ports:
       - "4040:4040"
     environment: &app-env
       KAFKA_BOOTSTRAP: kafka:19092
       LAKEHOUSE_DIR: /data/lakehouse
+      OUTPUT_DIR: ${OUTPUT_DIR:-/app/output}
     volumes: &app-volumes
       - ./src:/app/src
       - ./contracts:/app/contracts

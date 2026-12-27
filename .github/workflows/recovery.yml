@@ -1,0 +1,29 @@
+name: Recovery tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  crash:
+    name: Kill ${{ matrix.scenario }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [streaming, kafka]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Kill the container mid-run, restart it and verify every event
+        run: python3 tests/recovery/run_scenario.py ${{ matrix.scenario }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.scenario }}_crash
+          path: output/recovery/*.json

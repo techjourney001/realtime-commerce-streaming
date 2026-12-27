@@ -1,12 +1,13 @@
 """Batch pipelines.
 
-    python -m src.batch backfill                       # rebuild Silver from Bronze (all dates)
+    python -m src.batch backfill                       # rebuild Silver and per-minute Gold from Bronze (all dates)
     python -m src.batch backfill --date 2026-12-09     # rebuild one day
     python -m src.batch gold_daily                     # daily business metrics from Silver
 
 The backfill re-reads the raw Bronze data with the same transformations as the stream, but
 without a watermark, so it also recovers events the stream dropped for arriving too late.
-It replaces only the affected dates (Delta replaceWhere), so it can be re-run safely.
+It replaces only the affected dates (Delta replaceWhere), so it can be re-run safely, then
+rebuilds the per-minute Gold table from Silver so that it includes the recovered events.
 Stop the streaming pipelines before running a backfill.
 """
 from __future__ import annotations
@@ -34,6 +35,7 @@ def backfill(spark, date: str | None) -> dict:
     writer = writer.option("replaceWhere", f"event_date = '{date}'") if date else writer
     writer.save(config.SILVER)
     after = spark.read.format("delta").load(config.SILVER)
+    transforms.minute_metrics(after).write.format("delta").mode("overwrite").save(config.GOLD_MINUTE)
     after_count = after.filter(F.col("event_date") == F.lit(date)).count() if date else after.count()
     return {"job": "backfill", "date": date or "all", "rows_before": before_count, "rows_after": after_count,
             "recovered": after_count - before_count,

@@ -1,0 +1,111 @@
+{
+  "scenario": "streaming container killed with SIGKILL and replaced while events were being sent",
+  "events_sent": 100000,
+  "producer_delivery_failures": 0,
+  "producer_still_sending_at_crash": true,
+  "backlog_at_crash": {
+    "messages_in_kafka": 39000,
+    "silver_batches_finished": 1,
+    "messages_not_in_bronze": 9000,
+    "bronze_versions_not_in_silver": 3,
+    "bronze_versions_not_in_quarantine": 3,
+    "silver_versions_not_in_gold": 1
+  },
+  "after_recovery": {
+    "verified_at": "2026-12-27T12:16:36+00:00",
+    "messages_sent": 100000,
+    "sent_by_kind": {
+      "normal": 94043,
+      "late": 2990,
+      "duplicate": 1952,
+      "too_late": 514,
+      "malformed": 501
+    },
+    "duplicates_removed": 1952,
+    "too_late_sent": 514,
+    "too_late_in_silver": 129,
+    "too_late_dropped": 385,
+    "checks": [
+      {
+        "check": "bronze_exactly_once",
+        "passed": true,
+        "detail": "sent 100,000, bronze 100,000"
+      },
+      {
+        "check": "silver_no_duplicates",
+        "passed": true,
+        "detail": "0 duplicate rows"
+      },
+      {
+        "check": "silver_no_data_loss",
+        "passed": true,
+        "detail": "0 valid events missing"
+      },
+      {
+        "check": "silver_only_valid_events",
+        "passed": true,
+        "detail": "0 unexpected events"
+      },
+      {
+        "check": "malformed_quarantined",
+        "passed": true,
+        "detail": "sent 501 malformed, quarantined 501"
+      },
+      {
+        "check": "gold_counts_every_event",
+        "passed": true,
+        "detail": "silver 97,162, gold 97,162"
+      }
+    ],
+    "all_passed": true
+  },
+  "after_backfill": {
+    "verified_at": "2026-12-27T12:17:32+00:00",
+    "messages_sent": 100000,
+    "sent_by_kind": {
+      "normal": 94043,
+      "late": 2990,
+      "duplicate": 1952,
+      "too_late": 514,
+      "malformed": 501
+    },
+    "duplicates_removed": 1952,
+    "too_late_sent": 514,
+    "too_late_in_silver": 514,
+    "too_late_dropped": 0,
+    "checks": [
+      {
+        "check": "bronze_exactly_once",
+        "passed": true,
+        "detail": "sent 100,000, bronze 100,000"
+      },
+      {
+        "check": "silver_no_duplicates",
+        "passed": true,
+        "detail": "0 duplicate rows"
+      },
+      {
+        "check": "silver_no_data_loss",
+        "passed": true,
+        "detail": "0 valid events missing"
+      },
+      {
+        "check": "silver_only_valid_events",
+        "passed": true,
+        "detail": "0 unexpected events"
+      },
+      {
+        "check": "malformed_quarantined",
+        "passed": true,
+        "detail": "sent 501 malformed, quarantined 501"
+      },
+      {
+        "check": "gold_counts_every_event",
+        "passed": true,
+        "detail": "silver 97,547, gold 97,547"
+      }
+    ],
+    "all_passed": true
+  },
+  "passed": true
+}

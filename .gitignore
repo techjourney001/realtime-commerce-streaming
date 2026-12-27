@@ -4,9 +4,10 @@ spark-warehouse/
 metastore_db/
 derby.log
 
-# Producer manifests are large; summaries and metrics are kept
-output/manifest/*.jsonl
-output/metrics/progress.jsonl
+# Output of the latest run. The measured results in the README are kept in metrics_baseline, metrics_tuned and recovery
+output/manifest/
+output/metrics/
+output/recovery/*/
 
 # Python
 __pycache__/

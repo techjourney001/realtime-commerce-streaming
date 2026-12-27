@@ -17,12 +17,12 @@ GOLD_MINUTE = str(LAKEHOUSE / "gold" / "minute_metrics")
 GOLD_DAILY = str(LAKEHOUSE / "gold" / "daily_metrics")
 CHECKPOINTS = LAKEHOUSE / "_checkpoints"
 
-OUTPUT = ROOT / "output"
+OUTPUT = Path(os.getenv("OUTPUT_DIR", str(ROOT / "output")))
 METRICS_DIR = OUTPUT / "metrics"
 MANIFEST_DIR = OUTPUT / "manifest"
 
 CONTRACT_PATH = ROOT / "contracts" / "events_v1.json"
 
 WATERMARK = os.getenv("WATERMARK", "10 minutes")         # how late an event may arrive
-GOLD_WATERMARK = os.getenv("GOLD_WATERMARK", "2 minutes")
 TRIGGER = os.getenv("TRIGGER", "2 seconds")              # micro-batch interval
+GOLD_TRIGGER = os.getenv("GOLD_TRIGGER", "10 seconds")
