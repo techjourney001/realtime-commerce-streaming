@@ -8,7 +8,10 @@ Checks (using every manifest in output/manifest/):
   3. every valid normal and late event is in Silver (no data loss)
   4. nothing in Silver that wasn't sent as a valid event
   5. every malformed message is in quarantine, and nothing else is
-  6. events missing from Silver are only "too late" events (dropped by the watermark, by design)
+  6. the per-minute Gold table counts every event in Silver (only if that stream has run)
+
+Events missing from Silver may only be "too late" events, dropped by the watermark by design.
+Wait for the streams to catch up first (python -m src.drain).
 """
 from __future__ import annotations
 
@@ -16,6 +19,8 @@ import json
 import sys
 from collections import Counter
 from datetime import datetime, timezone
+
+from pyspark.sql import functions as F
 
 from src import config
 from src.metrics_utils import read_jsonl
@@ -35,6 +40,9 @@ def main() -> None:
     silver = spark.read.format("delta").load(config.SILVER)
     silver_ids = [r["event_id"] for r in silver.select("event_id").collect()]
     quarantine_count = spark.read.format("delta").load(config.QUARANTINE).count()
+    gold_events = None
+    if (config.CHECKPOINTS / "gold_minute").exists():
+        gold_events = spark.read.format("delta").load(config.GOLD_MINUTE).agg(F.sum("events")).first()[0] or 0
     spark.stop()
 
     silver_set = set(silver_ids)
@@ -49,6 +57,9 @@ def main() -> None:
         ("malformed_quarantined", quarantine_count == kinds["malformed"],
          f"sent {kinds['malformed']:,} malformed, quarantined {quarantine_count:,}"),
     ]
+    if gold_events is not None:
+        checks.append(("gold_counts_every_event", gold_events == len(silver_ids),
+                       f"silver {len(silver_ids):,}, gold {gold_events:,}"))
     report = {
         "verified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "messages_sent": len(sent), "sent_by_kind": dict(kinds),

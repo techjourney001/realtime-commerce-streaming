@@ -4,10 +4,13 @@
   silver      Bronze -> Silver Delta. Parse, validate against the data contract, quarantine bad
               records, deduplicate by event_id within a 10-minute watermark.
   gold_minute Silver -> Gold Delta. Events, users and revenue per event type per 1-minute window.
+              Each batch updates the windows it changed, so late events correct earlier totals.
 
-Exactly-once: Kafka offsets and Delta versions are tracked in checkpoints, and the Silver
-writer uses Delta idempotent writes (txnAppId + txnVersion), so a re-run batch is skipped.
+Exactly-once: Kafka offsets and Delta versions are tracked in checkpoints. A batch re-run after a crash
+is skipped by the Silver writer (Delta idempotent writes: txnAppId + txnVersion), and in Gold it merges
+the same totals again.
 """
+from delta.tables import DeltaTable
 from pyspark.sql import functions as F
 
 from src import config
@@ -23,7 +26,7 @@ def start_bronze(spark):
            .option("kafka.bootstrap.servers", config.KAFKA_BOOTSTRAP)
            .option("subscribe", config.TOPIC)
            .option("startingOffsets", "earliest")
-           .option("failOnDataLoss", "false")
+           .option("failOnDataLoss", "true")          # stop, rather than skip messages Kafka no longer has
            .option("maxOffsetsPerTrigger", 200_000)
            .load())
     bronze = raw.select(
@@ -66,8 +69,17 @@ def start_silver(spark):
 
 
 def start_gold_minute(spark):
-    silver = spark.readStream.format("delta").load(config.SILVER).withWatermark("event_ts", config.GOLD_WATERMARK)
-    return (transforms.minute_metrics(silver).writeStream.format("delta").outputMode("append")
+    # skipChangeCommits: a backfill rewrites Silver and rebuilds this table itself (src/batch.py).
+    # Same watermark as Silver, so Gold counts every event that Silver kept.
+    silver = (spark.readStream.format("delta").option("skipChangeCommits", "true").load(config.SILVER)
+              .withWatermark("event_ts", config.WATERMARK))
+
+    def merge_batch(batch_df, batch_id: int) -> None:
+        (DeltaTable.forPath(spark, config.GOLD_MINUTE).alias("t")
+         .merge(batch_df.alias("s"), "t.window_start = s.window_start AND t.event_type = s.event_type")
+         .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
+
+    return (transforms.minute_metrics(silver).writeStream.foreachBatch(merge_batch).outputMode("update")
             .option("checkpointLocation", _checkpoint("gold_minute"))
-            .trigger(processingTime="10 seconds")
-            .queryName("gold_minute").start(config.GOLD_MINUTE))
+            .trigger(processingTime=config.GOLD_TRIGGER)
+            .queryName("gold_minute").start())
