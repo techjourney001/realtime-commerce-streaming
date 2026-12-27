@@ -1,0 +1,28 @@
+# Run the platform on Redpanda instead of Apache Kafka. Only the broker changes:
+#   docker compose -f docker-compose.yml -f docker-compose.redpanda.yml up -d kafka streaming
+# The service keeps the name "kafka", so every address stays the same.
+services:
+  kafka:
+    image: redpandadata/redpanda:v26.3.2
+    # Not "--mode dev-container": it confirms messages before they are on disk, so a crash could lose them.
+    command:
+      - redpanda
+      - start
+      - --node-id=0
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:19092,external://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://kafka:19092,external://localhost:9092
+      - --rpc-addr=0.0.0.0:33145
+      - --advertise-rpc-addr=kafka:33145
+    environment: !reset null
+    volumes: !override
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+
+volumes:
+  redpanda-data:
