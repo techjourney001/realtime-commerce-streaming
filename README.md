@@ -25,6 +25,7 @@ Kafka and Spark Structured Streaming turn shop activity into Bronze, Silver and 
 | **Bad data does not stop the stream** | Invalid events go to a quarantine table with the reason. |
 | **Late data handled** | Up to 10 minutes late is merged into the right minute. Anything later is recovered by a backfill. |
 | **Measured, then tuned** | P95 latency reduced by 42% (54.5 s to 31.5 s) at 2,000 events per second on one laptop. |
+| **Portable by design** | Built on open-source Kafka and Spark. The broker, compute and storage can each be [switched](#swap-a-platform). |
 | **Ready to operate** | A [runbook](docs/runbook.md) for crashes, backfills, lost data and contract changes. |
 
 ---
@@ -198,14 +199,31 @@ An independent project, built to the standards of a production system. Each one 
 
 ## Swap a platform
 
-Kafka and Spark are open source, so the platform is not tied to one cloud. Only the local Docker setup has been run; the alternatives below are by design.
+Platform details are kept in a few places, so one layer can change without rewriting the pipelines:
 
-| Component | Can be replaced by | What changes |
-|---|---|---|
-| Kafka | [Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview), Amazon MSK, Confluent Cloud, [Redpanda](https://docs.redpanda.com/streaming/current/develop/kafka-clients/): all of them accept Kafka clients | `KAFKA_BOOTSTRAP`, plus sign-in options for the producer and the Bronze stream |
-| Local Spark | Databricks, Amazon EMR, Google Dataproc | `spark_session.py`. The pipelines and transformations stay the same |
-| Docker volume | Amazon S3, Azure Data Lake Storage, Google Cloud Storage | The paths in `config.py`, and `drain.py`, which reads the checkpoints as local files |
-| Delta Lake | Apache Iceberg | More work: the idempotent write and the backlog check use Delta features |
+- `config.py` holds every address and path, and reads the main ones from environment variables
+- `get_spark()` is the only place that creates a Spark session
+- the transformations take DataFrames and return DataFrames, so they do not know where the data comes from
+
+| Layer | Used here | Can switch to | How to switch | Status |
+|---|---|---|---|---|
+| Table location | Docker volume | Any local or mounted disk | Set `LAKEHOUSE_DIR` | **Verified**: every Docker run sets it |
+| Message broker | Apache Kafka | [Redpanda](https://docs.redpanda.com/streaming/current/develop/kafka-clients/), Amazon MSK, Confluent Cloud, [Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview) | Set `KAFKA_BOOTSTRAP` and `KAFKA_TOPIC`. A managed service also needs sign-in options where the code connects: `producer.py`, `admin.py`, `drain.py` and the Bronze stream. Check the producer's `lz4` compression, which not every service accepts | *By design* |
+| Event source | Event generator | Any application | Send JSON that follows the [data contract](contracts/events_v1.json) to the topic. The pipelines stay the same | *By design* |
+| Compute | Spark in Docker | Databricks, Amazon EMR, Google Dataproc | Change `get_spark()` in `spark_session.py`: the platform provides the cluster and the libraries | *By design* |
+| Object storage | Docker volume | Amazon S3, Azure Data Lake Storage, Google Cloud Storage | Use storage URLs in `config.py`, add the storage connector, and replace the local file checks in `drain.py`, `verify.py` and `reset.py` | *By design* |
+| Deployment | Docker Compose | Kubernetes | Use the same image and environment variables. Write the manifests and volumes | *By design* |
+| Table format | Delta Lake | Apache Iceberg | The largest change: the idempotent write, the `MERGE` and the backlog check use Delta features | *By design* |
+
+**Verified** means it has been run. *By design* means the switching point exists, but that platform has not been run yet.
+
+For example, a Kafka-compatible broker without sign-in is a change of settings, not of code:
+
+```yaml
+environment:
+  KAFKA_BOOTSTRAP: redpanda:9092      # was kafka:19092
+  KAFKA_TOPIC: commerce-events
+```
 
 ---
 
