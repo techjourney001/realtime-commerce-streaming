@@ -1,11 +1,11 @@
 # Recovery Scenarios
 
-Each scenario is run while the producer is sending events, then checked with `python -m src.verify`, which compares what reached the lakehouse with the producer's manifest of every message sent.
+Scenarios 1 and 2 kill a real container while events are flowing: `python tests/recovery/run_scenario.py streaming` (or `kafka`). They run in [GitHub Actions](../.github/workflows/recovery.yml) on every pull request. The script waits until the streams have caught up (`src.drain`), then `src.verify` compares what reached the lakehouse with the producer's manifest of every message sent. The same runs also contain duplicate, malformed, late and very late events, and end with a backfill.
 
 | # | Scenario | How it's triggered | What should happen | Verified by |
 |---|---|---|---|---|
-| 1 | **Streaming app crash** | `docker compose stop streaming` mid-run, then `docker compose start streaming` | Resumes from checkpoints; no events lost or duplicated | `bronze_exactly_once`, `silver_no_data_loss`, `silver_no_duplicates` |
-| 2 | **Kafka broker restart** | `docker compose restart kafka` mid-run | Producer retries (idempotent, so no duplicates); stream reconnects and catches up | Same checks |
+| 1 | **Streaming app crash** | `SIGKILL` to the streaming container a third of the way through, removed, and replaced by a new one 10 seconds later. Only the Docker volumes survive | Resumes from checkpoints; no events lost or duplicated | `bronze_exactly_once`, `silver_no_data_loss`, `silver_no_duplicates` |
+| 2 | **Kafka broker crash** | `SIGKILL` to the Kafka container a third of the way through, removed, and replaced by a new one 10 seconds later. Only the Docker volumes survive | Producer retries (idempotent, so no duplicates); stream reconnects and catches up | Same checks |
 | 3 | **Duplicate events** | ~2% of events re-sent by the producer | Removed in Silver by `dropDuplicatesWithinWatermark(event_id)` | `silver_no_duplicates`; `duplicates_removed` count |
 | 4 | **Malformed events** | ~0.5% broken JSON, missing fields, unknown types, negative prices | Sent to the quarantine table with a reason; the pipeline keeps running | `malformed_quarantined`; quarantine reasons |
 | 5 | **Late and very late events** | ~3% arrive 1–5 min late; ~0.5% arrive 30–60 min late | Late events kept (within the 10-minute watermark); very late events dropped by the stream, then recovered by the batch backfill from Bronze | `silver_no_data_loss`; `too_late_dropped` before and after backfill |
@@ -14,9 +14,25 @@ Each scenario is run while the producer is sending events, then checked with `py
 
 - **Kafka → Bronze:** Spark tracks Kafka offsets in the checkpoint and commits them together with the Delta write, so each message lands exactly once.
 - **Bronze → Silver:** the stream reads Delta versions tracked in its checkpoint. The Silver writer uses Delta's idempotent writes (`txnAppId` + `txnVersion` = batch ID), so a batch replayed after a crash is skipped instead of written twice.
+- **Silver → Gold:** each batch merges the full totals of the windows it changed, so a replayed batch writes the same values again.
 - **Deduplication state** survives restarts in the RocksDB state store inside the checkpoint.
 - **Bronze keeps everything**, so any downstream table can be rebuilt with the backfill job.
+- **The exact crash window is tested too.** `tests/spark/test_streaming_recovery.py` replays a batch that had written its data but was not yet marked as done, which a randomly timed kill rarely hits.
 
 ## Results
 
-<!-- TODO: after running the scenarios, record each result here (PASS/FAIL and key numbers from output/metrics/verify.json) -->
+From one GitHub Actions run of each crash scenario on 27 December 2026, 100,000 events each at 1,000 per second. Full reports: [streaming_crash.json](../output/recovery/streaming_crash.json) and [kafka_crash.json](../output/recovery/kafka_crash.json).
+
+| | Streaming app crash | Kafka broker crash |
+|---|---|---|
+| Messages in Kafka at the crash | 39,000 | 36,000 |
+| Of those, not yet in Bronze | 9,000 | 5,000 |
+| Messages sent → Bronze | 100,000 → 100,000 | 100,000 → 100,000 |
+| Producer delivery failures | 0 | 0 |
+| Duplicate rows in Silver (duplicates sent) | 0 (1,952) | 0 (1,964) |
+| Valid events lost | 0 | 0 |
+| Malformed sent → quarantined | 501 → 501 | 450 → 450 |
+| Silver events → counted in Gold | 97,162 → 97,162 | 97,189 → 97,189 |
+| Very late events dropped, before → after backfill | 385 → 0 | 397 → 0 |
+| Silver → Gold after the backfill | 97,547 → 97,547 | 97,586 → 97,586 |
+| **Result** | **PASS** | **PASS** |
