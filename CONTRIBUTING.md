@@ -7,7 +7,7 @@
    ruff check .
    pytest
    ```
-3. Open a pull request. CI runs lint, the contract check and all tests, then kills the Spark and Kafka containers and verifies every event.
+3. Open a pull request. CI runs lint, the contract check and all tests, then kills the Spark, Kafka and Redpanda containers and verifies every event.
 4. Merge when every check is green. `main` always works.
 
 A change to an event contract is a new file (`contracts/events_v3.json`), never an edit of a published version.
