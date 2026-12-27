@@ -20,12 +20,12 @@ Kafka and Spark Structured Streaming turn shop activity into Bronze, Silver and 
 
 | | |
 |---|---|
-| **Exactly once, proven** | CI kills the Spark or the Kafka container while events are flowing. All 100,000 events arrive once: none lost, none repeated. |
+| **Exactly once, proven** | CI kills the Spark or the broker container while events are flowing. All 100,000 events arrive once: none lost, none repeated. |
 | **Data contract** | One JSON contract drives the Spark validation and a Python validator. CI rejects a new version that would break consumers. |
 | **Bad data does not stop the stream** | Invalid events go to a quarantine table with the reason. |
 | **Late data handled** | Up to 10 minutes late is merged into the right minute. Anything later is recovered by a backfill. |
 | **Measured, then tuned** | P95 latency reduced by 42% (54.5 s to 31.5 s) at 2,000 events per second on one laptop. |
-| **Portable by design** | Built on open-source Kafka and Spark. The broker, compute and storage can each be [switched](#swap-a-platform). |
+| **Portable by design** | The same pipelines pass the crash test on Kafka and on Redpanda. Broker, compute and storage can each be [switched](#swap-a-platform). |
 | **Ready to operate** | A [runbook](docs/runbook.md) for crashes, backfills, lost data and contract changes. |
 
 ---
@@ -119,6 +119,7 @@ Measured on a Windows laptop: Docker Desktop with 8 CPUs and 5 GB memory, Spark 
 | Late and very late events | ✅ Verified: late kept, very late dropped by watermark as designed |
 | Streaming app crash | ✅ Verified: Spark container killed and replaced with 9,000 messages not yet read; all 100,000 arrived once |
 | Kafka broker crash | ✅ Verified: broker container killed and replaced with 5,000 messages not yet read; all 100,000 arrived once |
+| Redpanda instead of Kafka, broker crash | ✅ Verified: broker container killed and replaced with 3,000 messages not yet read; all 100,000 arrived once |
 | Backfill after a crash | ✅ Verified: all very late events recovered, still no duplicates, and Gold matches Silver |
 
 The crash tests kill a real container with `SIGKILL` while events are being sent, and run in GitHub Actions on every pull request.
@@ -132,7 +133,7 @@ How each scenario is triggered and verified: [docs/recovery_scenarios.md](docs/r
 | Workflow | Checks |
 |---|---|
 | **CI** ([`ci.yml`](.github/workflows/ci.yml)) | `ruff check` · contract compatibility · 30 tests: 21 unit tests and 9 on Spark, covering crash replay, late data and streams after a backfill |
-| **Recovery tests** ([`recovery.yml`](.github/workflows/recovery.yml)) | Starts the whole platform in Docker, sends 100,000 events, kills Spark or Kafka, waits for the streams to catch up, verifies every event, then runs the backfill and verifies again |
+| **Recovery tests** ([`recovery.yml`](.github/workflows/recovery.yml)) | Starts the whole platform in Docker, sends 100,000 events, kills Spark, Kafka or Redpanda, waits for the streams to catch up, verifies every event, then runs the backfill and verifies again |
 
 ---
 
@@ -162,7 +163,7 @@ docker compose run --rm app python -m commerce_streaming.optimize            # c
 docker compose run --rm app python -m pytest                                 # unit and Spark tests
 
 # Crash tests use their own volumes, so your tables are not touched. Stop the services above first.
-python tests/recovery/run_scenario.py streaming                              # or: kafka
+python tests/recovery/run_scenario.py streaming                              # or: kafka, redpanda
 ```
 
 </details>
@@ -208,7 +209,7 @@ Platform details are kept in a few places, so one layer can change without rewri
 ```mermaid
 flowchart LR
     SRC["<b>Event source</b><br/>Event generator<br/>⇄ any application"]:::design --> BR
-    BR["<b>Message broker</b><br/>Apache Kafka<br/>⇄ Redpanda · Amazon MSK<br/>Azure Event Hubs"]:::design --> CORE
+    BR["<b>Message broker</b><br/>Apache Kafka<br/>⇄ Redpanda · Amazon MSK<br/>Azure Event Hubs"]:::verified --> CORE
     DE["<b>Deployment</b><br/>Docker Compose<br/>⇄ Kubernetes"]:::design --> CORE
     CORE["<b>Pipelines and<br/>data contract</b><br/>validate, deduplicate,<br/>aggregate, recover<br/><i>stay the same</i>"]:::core
     CORE --> CO["<b>Compute</b><br/>Spark in Docker<br/>⇄ Databricks<br/>EMR · Dataproc"]:::design
@@ -224,7 +225,8 @@ Blue: stays the same. Green: verified, at least one of the options has been run.
 | Layer | Used here | Can switch to | How to switch | Status |
 |---|---|---|---|---|
 | Table location | Docker volume | Any local or mounted disk | Set `LAKEHOUSE_DIR` | **Verified**: every Docker run sets it |
-| Message broker | Apache Kafka | [Redpanda](https://docs.redpanda.com/streaming/current/develop/kafka-clients/), Amazon MSK, Confluent Cloud, [Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview) | Set `KAFKA_BOOTSTRAP` and `KAFKA_TOPIC`. A managed service also needs sign-in options where the code connects: `producer.py`, `admin.py`, `drain.py` and the Bronze stream. Check the producer's `lz4` compression, which not every service accepts | *By design* |
+| Message broker | Apache Kafka | [Redpanda](https://docs.redpanda.com/streaming/current/develop/kafka-clients/) | Add [`docker-compose.redpanda.yml`](docker-compose.redpanda.yml) to the command. No code change | **Verified** in CI, with a broker crash |
+| Message broker | Apache Kafka | Amazon MSK, Confluent Cloud, [Azure Event Hubs](https://learn.microsoft.com/en-us/azure/event-hubs/azure-event-hubs-apache-kafka-overview) | Set `KAFKA_BOOTSTRAP` and `KAFKA_TOPIC`, and add sign-in options where the code connects: `producer.py`, `admin.py`, `drain.py` and the Bronze stream. Check the producer's `lz4` compression, which not every service accepts | *By design* |
 | Event source | Event generator | Any application | Send JSON that follows the [data contract](contracts/events_v1.json) to the topic. The pipelines stay the same | *By design* |
 | Compute | Spark in Docker | Databricks, Amazon EMR, Google Dataproc | Change `get_spark()` in `spark_session.py`: the platform provides the cluster and the libraries | *By design* |
 | Object storage | Docker volume | Amazon S3, Azure Data Lake Storage, Google Cloud Storage | Use storage URLs in `config.py`, add the storage connector, and replace the local file checks in `drain.py`, `verify.py` and `reset.py` | *By design* |
@@ -233,12 +235,10 @@ Blue: stays the same. Green: verified, at least one of the options has been run.
 
 **Verified** means it has been run. *By design* means the switching point exists, but that platform has not been run yet.
 
-For example, a Kafka-compatible broker without sign-in is a change of settings, not of code:
+For example, this runs the whole platform on Redpanda:
 
-```yaml
-environment:
-  KAFKA_BOOTSTRAP: redpanda:9092      # was kafka:19092
-  KAFKA_TOPIC: commerce-events
+```bash
+docker compose -f docker-compose.yml -f docker-compose.redpanda.yml up -d kafka streaming
 ```
 
 ---
@@ -274,5 +274,6 @@ realtime-commerce-streaming/
 ├── results/                    # Measured latency runs and crash reports
 ├── docs/                       # Runbook and recovery scenarios
 ├── .github/workflows/          # CI and recovery tests
+├── docker-compose.redpanda.yml  # Runs the platform on Redpanda instead of Kafka
 └── docker-compose.yml, Dockerfile
 ```

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [streaming, kafka]
+        scenario: [streaming, kafka, redpanda]     # redpanda: the same test on another broker
     steps:
       - uses: actions/checkout@v7
       - name: Kill the container mid-run, restart it and verify every event
