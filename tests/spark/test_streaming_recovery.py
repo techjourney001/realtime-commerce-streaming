@@ -14,9 +14,9 @@ pytest.importorskip("pyspark")
 
 from pyspark.sql import functions as F  # noqa: E402
 
-from src import batch, config, drain  # noqa: E402
-from src.pipelines import streaming, tables  # noqa: E402
-from src.spark_session import get_spark  # noqa: E402
+from commerce_streaming import batch, config, drain  # noqa: E402
+from commerce_streaming.pipelines import streaming, tables  # noqa: E402
+from commerce_streaming.spark_session import get_spark  # noqa: E402
 
 NOW = datetime(2026, 12, 9, 12, 0, 30, tzinfo=timezone.utc)
 

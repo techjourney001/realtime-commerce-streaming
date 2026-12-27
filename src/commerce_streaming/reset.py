@@ -1,12 +1,12 @@
 """Start from a clean slate: delete all Delta tables, checkpoints, manifests and metrics,
 and recreate the Kafka topic.  Stop the streaming pipelines first.
 
-    python -m src.reset
+    python -m commerce_streaming.reset
 """
 import shutil
 
-from src import config
-from src.admin import delete_topic, ensure_topic
+from commerce_streaming import config
+from commerce_streaming.admin import delete_topic, ensure_topic
 
 
 def main() -> None:

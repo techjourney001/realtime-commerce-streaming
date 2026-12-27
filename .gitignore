@@ -4,13 +4,13 @@ spark-warehouse/
 metastore_db/
 derby.log
 
-# Output of the latest run. The measured results in the README are kept in metrics_baseline, metrics_tuned and recovery
-output/manifest/
-output/metrics/
-output/recovery/*/
+# Output of local runs. The results shown in the README are kept in results/
+output/
 
 # Python
 __pycache__/
+*.egg-info/
+.ruff_cache/
 *.pyc
 .venv/
 .pytest_cache/

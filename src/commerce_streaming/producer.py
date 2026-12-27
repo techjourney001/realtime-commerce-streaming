@@ -1,10 +1,10 @@
 """Publish synthetic commerce events to Kafka.
 
-    python -m src.producer --events 200000 --rate 2000     # 2,000 events/sec
-    python -m src.producer --events 100000 --rate 0        # as fast as possible
+    python -m commerce_streaming.producer --events 200000 --rate 2000     # 2,000 events/sec
+    python -m commerce_streaming.producer --events 100000 --rate 0        # as fast as possible
 
 Every message is recorded in output/manifest/<run_id>.jsonl with its kind
-(normal, duplicate, late, too_late, malformed) so src.verify can check the results.
+(normal, duplicate, late, too_late, malformed) so verify can check the results.
 """
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from datetime import datetime, timezone
 
 from confluent_kafka import Producer
 
-from src.admin import ensure_topic
-from src.config import KAFKA_BOOTSTRAP, MANIFEST_DIR, TOPIC
-from src.generator import EventGenerator
+from commerce_streaming.admin import ensure_topic
+from commerce_streaming.config import KAFKA_BOOTSTRAP, MANIFEST_DIR, TOPIC
+from commerce_streaming.generator import EventGenerator
 
 
 def main() -> None:

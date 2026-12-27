@@ -1,7 +1,7 @@
 """Start the streaming pipelines and record their progress for monitoring.
 
-    python -m src.run_streaming                       # bronze, silver and gold_minute
-    python -m src.run_streaming --pipelines bronze    # any subset
+    python -m commerce_streaming.run_streaming                       # bronze, silver and gold_minute
+    python -m commerce_streaming.run_streaming --pipelines bronze    # any subset
 
 Progress (rows, rows/sec, batch duration) is written every few seconds to
 output/metrics/progress.jsonl. The Spark UI is at http://localhost:4040.
@@ -14,11 +14,11 @@ import threading
 import time
 from datetime import datetime, timezone
 
-from src import config
-from src.admin import ensure_topic
-from src.pipelines import streaming
-from src.pipelines.tables import create_tables
-from src.spark_session import get_spark
+from commerce_streaming import config
+from commerce_streaming.admin import ensure_topic
+from commerce_streaming.pipelines import streaming
+from commerce_streaming.pipelines.tables import create_tables
+from commerce_streaming.spark_session import get_spark
 
 STARTERS = {
     "bronze": streaming.start_bronze,

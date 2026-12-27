@@ -5,6 +5,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends default-jre-headless procps \
     && rm -rf /var/lib/apt/lists/*
 ENV JAVA_HOME=/usr/lib/jvm/default-java \
+    PYTHONPATH=/app/src \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
@@ -15,4 +16,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY src ./src
 COPY contracts ./contracts
 # Download the Delta Lake and Kafka connector jars once, at build time
-RUN python -m src.spark_session
+RUN python -m commerce_streaming.spark_session

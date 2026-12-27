@@ -2,7 +2,7 @@
 from delta.tables import DeltaTable
 from pyspark.sql import types as T
 
-from src import config
+from commerce_streaming import config
 
 BRONZE_SCHEMA = T.StructType([
     T.StructField("kafka_key", T.StringType()),

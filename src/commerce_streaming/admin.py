@@ -5,7 +5,7 @@ import time
 
 from confluent_kafka.admin import AdminClient, NewTopic
 
-from src.config import KAFKA_BOOTSTRAP, TOPIC, TOPIC_PARTITIONS
+from commerce_streaming.config import KAFKA_BOOTSTRAP, TOPIC, TOPIC_PARTITIONS
 
 
 def admin() -> AdminClient:

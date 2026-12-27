@@ -2,8 +2,8 @@
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-from src.contracts import spark_rejection_reason, spark_schema
-from src.pipelines.tables import SILVER_COLUMNS
+from commerce_streaming.contracts import spark_rejection_reason, spark_schema
+from commerce_streaming.pipelines.tables import SILVER_COLUMNS
 
 
 def parse_events(bronze: DataFrame) -> DataFrame:

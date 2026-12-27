@@ -1,6 +1,6 @@
 """Measure latency, throughput and data volumes.  Run after the stream has caught up:
 
-    python -m src.measure
+    python -m commerce_streaming.measure
 
 Latency = Silver write time minus Kafka message timestamp, for every event processed by the
 stream (backfilled rows are excluded). Throughput comes from Spark's streaming progress.
@@ -13,9 +13,9 @@ from datetime import datetime, timezone
 
 from pyspark.sql import functions as F
 
-from src import config
-from src.metrics_utils import read_jsonl, throughput_summary
-from src.spark_session import get_spark
+from commerce_streaming import config
+from commerce_streaming.metrics_utils import read_jsonl, throughput_summary
+from commerce_streaming.spark_session import get_spark
 
 
 def main() -> None:

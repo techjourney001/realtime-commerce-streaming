@@ -32,7 +32,7 @@ services:
   streaming:
     build: .
     image: realtime-commerce-streaming:latest
-    command: python -m src.run_streaming --pipelines ${PIPELINES:-bronze,silver}
+    command: python -m commerce_streaming.run_streaming --pipelines ${PIPELINES:-bronze,silver}
     ports:
       - "4040:4040"
     environment: &app-env
@@ -50,7 +50,7 @@ services:
         condition: service_healthy
 
   # One-off jobs: producer, batch pipelines, measure, verify, tests.
-  # Usage: docker compose run --rm app python -m src.producer
+  # Usage: docker compose run --rm app python -m commerce_streaming.producer
   app:
     image: realtime-commerce-streaming:latest
     environment: *app-env
