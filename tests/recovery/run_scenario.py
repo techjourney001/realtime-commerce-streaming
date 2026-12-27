@@ -7,7 +7,7 @@ Needs Docker only. It uses its own Compose project and volumes, so your own tabl
 are shared: run "docker compose stop" first. SIGKILL gives the process no chance to finish its work.
 
   1. start Kafka and the bronze, silver and gold_minute streams, and send events
-  2. a third of the way through, kill the container, record the backlog, and start it again
+  2. a third of the way through, kill and remove the container, record the backlog, and create a new one
   3. wait until the streams have caught up, then run src.verify
   4. run the backfill, then src.verify again: the very late events must be back too
 """
@@ -55,8 +55,9 @@ def run(scenario: str, events: int, rate: int, output: Path) -> dict:
     crashed = before if scenario == "kafka" else backlog()
     print("Backlog at the crash:", crashed, flush=True)
     still_sending = producer.poll() is None
+    compose("rm", "-f", scenario)                        # a new container: only the volumes survive
     time.sleep(DOWNTIME_SECONDS)
-    compose("start", scenario)
+    compose("up", "-d", "--no-deps", scenario)
 
     if producer.wait() != 0:
         sys.exit("The producer failed")
@@ -70,7 +71,7 @@ def run(scenario: str, events: int, rate: int, output: Path) -> dict:
         results[step] = json.loads((output / "metrics" / "verify.json").read_text(encoding="utf-8"))
     sent = json.loads(next((output / "manifest").glob("*_summary.json")).read_text(encoding="utf-8"))
     return {
-        "scenario": f"{scenario} container killed with SIGKILL while events were being sent",
+        "scenario": f"{scenario} container killed with SIGKILL and replaced while events were being sent",
         "events_sent": sent["messages"], "producer_delivery_failures": sent["delivery_failures"],
         "producer_still_sending_at_crash": still_sending, "backlog_at_crash": crashed, **results,
         "passed": (still_sending and sent["delivery_failures"] == 0
