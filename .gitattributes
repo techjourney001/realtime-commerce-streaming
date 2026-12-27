@@ -1,5 +1,2 @@
 * text=auto eol=lf
 *.png binary
-
-# Show SQL in the language statistics
-*.sql linguist-detectable
