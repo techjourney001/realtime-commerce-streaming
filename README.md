@@ -185,7 +185,7 @@ An independent project, built to the standards of a production system. Each one 
 <details>
 <summary>References</summary>
 
-- Spark: [Structured Streaming guide](https://archive.apache.org/dist/spark/docs/3.5.3/structured-streaming-programming-guide.html) (watermarks, checkpoints, `foreachBatch`)
+- Spark: [Structured Streaming guide](https://archive.apache.org/dist/spark/docs/3.5.8/structured-streaming-programming-guide.html) (watermarks, checkpoints, `foreachBatch`)
 - Delta Lake: [streaming reads and writes](https://docs.delta.io/delta-streaming/) (idempotent writes, `skipChangeCommits`)
 - Databricks: [medallion architecture](https://docs.databricks.com/aws/en/lakehouse/medallion)
 - [Open Data Contract Standard](https://bitol-io.github.io/open-data-contract-standard/latest/), as background: the contracts here use a smaller format of their own
