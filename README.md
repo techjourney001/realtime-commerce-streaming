@@ -45,17 +45,7 @@ Each of these can silently change a revenue figure. This platform handles all fo
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    P[Event producer<br/>5 event types<br/>+ injected anomalies] --> K[(Kafka<br/>commerce-events<br/>3 partitions)]
-    K --> B[Bronze<br/>raw messages<br/>+ Kafka metadata]
-    B --> V{Data contract}
-    V -->|invalid| Q[Quarantine<br/>with reason]
-    V -->|valid| S[Silver<br/>parsed, deduplicated<br/>watermark 10 min]
-    S --> G1[Gold<br/>per-minute metrics]
-    B -.batch backfill.-> S
-    S -.batch.-> G2[Gold<br/>daily metrics]
-```
+![Architecture: events flow from Kafka to Bronze, through the data contract to Silver, and on to Gold; invalid events go to quarantine](docs/diagrams/architecture.png)
 
 All tables are Delta Lake. The streaming pipelines run continuously, and the batch pipelines run on demand.
 
@@ -206,19 +196,7 @@ Platform details are kept in a few places, so one layer can change without rewri
 - `get_spark()` is the only place that creates a Spark session
 - the transformations take DataFrames and return DataFrames, so they do not know where the data comes from
 
-```mermaid
-flowchart LR
-    SRC["<b>Event source</b><br/>Event generator<br/>⇄ any application"]:::design --> BR
-    BR["<b>Message broker</b><br/>Apache Kafka<br/>⇄ Redpanda · Amazon MSK<br/>Azure Event Hubs"]:::verified --> CORE
-    DE["<b>Deployment</b><br/>Docker Compose<br/>⇄ Kubernetes"]:::design --> CORE
-    CORE["<b>Pipelines and<br/>data contract</b><br/>validate, deduplicate,<br/>aggregate, recover<br/><i>stay the same</i>"]:::core
-    CORE --> CO["<b>Compute</b><br/>Spark in Docker<br/>⇄ Databricks<br/>EMR · Dataproc"]:::design
-    CORE --> LO["<b>Table location</b><br/>Docker volume<br/>⇄ any mounted disk"]:::verified
-    CORE --> OS["<b>Object storage</b><br/>Docker volume<br/>⇄ S3 · Azure Data Lake<br/>Google Cloud Storage"]:::design
-    classDef core fill:#1f4e79,stroke:#1f4e79,color:#ffffff
-    classDef verified fill:#d9f2e3,stroke:#1a7f37,stroke-width:2px,color:#10331c
-    classDef design fill:#f3f4f6,stroke:#6b7280,stroke-dasharray:5 4,color:#1f2937
-```
+![The pipelines and the data contract stay the same; event source, broker, deployment, compute and storage can be switched](docs/diagrams/swap-a-platform.png)
 
 Blue: stays the same. Green: verified, at least one of the options has been run. Grey, dashed: by design, not run yet.
 
